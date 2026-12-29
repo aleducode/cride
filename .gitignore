@@ -60,7 +60,6 @@ docs/_build/
 target/
 
 # pyenv
-.python-version
 
 # celery beat schedule file
 celerybeat-schedule
@@ -281,4 +280,3 @@ cride/media/
 circles.csv
 celerybeat.pid
 dump.rdb
-

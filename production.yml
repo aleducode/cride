@@ -1,9 +1,9 @@
-version: '3'
+name: cride_production
 
 volumes:
-  production_postgres_data: {}
-  production_postgres_data_backups: {}
-  production_caddy: {}
+  postgres_data: {}
+  postgres_backups: {}
+  caddy_data: {}
 
 services:
   django: &django
@@ -17,18 +17,23 @@ services:
     env_file:
       - ./.envs/.production/.django
       - ./.envs/.production/.postgres
-    command: /start
+    restart: unless-stopped
 
   postgres:
     build:
       context: .
       dockerfile: ./compose/production/postgres/Dockerfile
-    image: cride_production_postgres
+    image: cride_postgres
     volumes:
-      - production_postgres_data:/var/lib/postgresql/data
-      - production_postgres_data_backups:/backups
+      - postgres_data:/var/lib/postgresql
+      - postgres_backups:/backups
     env_file:
       - ./.envs/.production/.postgres
+    restart: unless-stopped
+
+  redis:
+    image: redis:8.8-alpine
+    restart: unless-stopped
 
   caddy:
     build:
@@ -38,29 +43,25 @@ services:
     depends_on:
       - django
     volumes:
-      - production_caddy:/root/.caddy
+      - caddy_data:/data
     env_file:
       - ./.envs/.production/.caddy
     ports:
-      - "0.0.0.0:80:80"
-      - "0.0.0.0:443:443"
-
-  redis:
-    image: redis:3.2
+      - '80:80'
+      - '443:443'
+    restart: unless-stopped
 
   celeryworker:
     <<: *django
-    image: cride_production_celeryworker
     command: /start-celeryworker
 
+  # Run exactly one beat process, or every periodic task is duplicated.
   celerybeat:
     <<: *django
-    image: cride_production_celerybeat
     command: /start-celerybeat
 
   flower:
     <<: *django
-    image: cride_production_flower
     ports:
-      - "5555:5555"
+      - '127.0.0.1:5555:5555'
     command: /start-flower

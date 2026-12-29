@@ -1,40 +1,15 @@
-"""Testing settings.
+"""Test settings."""
 
-With these settings, tests run faster.
-"""
+from .base import *
+from .base import REST_FRAMEWORK
 
-from .base import *  # NOQA
-from .base import env
+SECRET_KEY = "insecure-test-key-that-is-long-enough-for-hmac"  # noqa: S105
 
-# Base
-DEBUG = False
-SECRET_KEY = env("DJANGO_SECRET_KEY", default="7lEaACt4wsCj8JbXYgQLf4BmdG5QbuHTMYUGir2Gc1GHqqb2Pv8w9iXwwlIIviI2")
-TEST_RUNNER = "django.test.runner.DiscoverRunner"
-
-# Cache
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": ""
-    }
-}
-
-# Passwords
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
 
-# Templates
-TEMPLATES[0]["OPTIONS"]["debug"] = DEBUG  # NOQA
-TEMPLATES[0]["OPTIONS"]["loaders"] = [  # NOQA
-    (
-        "django.template.loaders.cached.Loader",
-        [
-            "django.template.loaders.filesystem.Loader",
-            "django.template.loaders.app_directories.Loader",
-        ],
-    )
-]
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_TASK_EAGER_PROPAGATES = True
 
-# Email
-EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
-EMAIL_HOST = "localhost"
-EMAIL_PORT = 1025
+REST_FRAMEWORK = {**REST_FRAMEWORK, "DEFAULT_THROTTLE_RATES": {"auth": None}}

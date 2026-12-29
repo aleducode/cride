@@ -1,85 +1,84 @@
 """Circles admin."""
-# Django
-from django.contrib import admin
-from django.utils import timezone
-from django.http import HttpResponse
 
-# Model
-from cride.circles.models import Circle, Invitation, Membership
-from cride.rides.models import Ride
-
-# Utilities
 import csv
-from datetime import datetime, timedelta
+from datetime import timedelta
+
+from django.contrib import admin
+from django.db.models import Count
+from django.http import HttpResponse
+from django.utils import timezone
+
+from cride.circles.models import Circle
+from cride.circles.models import Invitation
+from cride.circles.models import Membership
+from cride.rides.models import Ride
 
 
 @admin.register(Circle)
 class CircleAdmin(admin.ModelAdmin):
-    """Circle admin."""
+    list_display = [
+        "slug_name",
+        "name",
+        "is_public",
+        "verified",
+        "is_limited",
+        "members_limit",
+    ]
+    list_filter = ["is_public", "verified", "is_limited"]
+    search_fields = ["slug_name", "name"]
+    actions = ["make_verified", "make_unverified", "download_todays_rides"]
 
-    list_display = (
-        'slug_name',
-        'name',
-        'is_public',
-        'verified',
-        'is_limited',
-        'members_limit'
-    )
-    search_fields = ('slug_name', 'name')
-    list_filter = (
-        'is_public',
-        'verified',
-        'is_limited',
-    )
-    actions = ['make_verified', 'make_unverified', 'download_todays_rides']
-
+    @admin.action(description="Marcar los círculos como verificados")
     def make_verified(self, request, queryset):
-        """Make circles verified."""
         queryset.update(verified=True)
-    make_verified.short_description = 'Make selected circles verififed'
 
+    @admin.action(description="Quitar la verificación de los círculos")
     def make_unverified(self, request, queryset):
-        """Make circles unverified."""
         queryset.update(verified=False)
-    make_unverified.short_description = 'Make selected circles unverififed'
 
+    @admin.action(description="Descargar los viajes de hoy")
     def download_todays_rides(self, request, queryset):
-        """Return today's rides."""
-        now = timezone.now()
-        start = datetime(now.year, now.month, now.day, 0, 0, 0)
-        end = start + timedelta(days=1)
-        rides = Ride.objects.filter(
-            offered_in__in=queryset.values_list('id'),
-            departure_date__gte=start,
-            departure_date__lte=end
-        ).order_by('departure_date')
-
-        # Response
-        response = HttpResponse(content_type='text/csv')
-        response['Content-Disposition'] = 'attachment; filename="response_django.csv"'
+        """Export the rides that depart today in the project's time zone."""
+        start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+        rides = (
+            Ride.objects.filter(
+                offered_in__in=queryset,
+                departure_date__gte=start,
+                departure_date__lt=start + timedelta(days=1),
+            )
+            .annotate(passengers_count=Count("passengers"))
+            .order_by("departure_date")
+        )
+        columns = [
+            "id",
+            "passengers_count",
+            "departure_location",
+            "departure_date",
+            "arrival_location",
+            "arrival_date",
+            "rating",
+        ]
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="rides.csv"'
         writer = csv.writer(response)
-        writer.writerow([
-            'id',
-            'passengers',
-            'departure_location',
-            'departure_date',
-            'arrival_location',
-            'arrival_date',
-            'rating',
-        ])
-        for ride in rides:
-            writer.writerow([
-                ride.pk,
-                ride.passengers.count(),
-                str(ride.departure_date),
-                ride.arrival_location,
-                str(ride.arrival_date),
-                ride.rating
-            ])
+        writer.writerow(columns)
+        writer.writerows(rides.values_list(*columns))
         return response
 
-    download_todays_rides.short_description = 'Download todays rides'
+
+@admin.register(Membership)
+class MembershipAdmin(admin.ModelAdmin):
+    list_display = ["user", "circle", "is_admin", "is_active", "remaining_invitations"]
+    list_select_related = ["user", "circle"]
+    list_filter = ["is_admin", "is_active"]
+    search_fields = ["user__username", "circle__slug_name"]
+    autocomplete_fields = ["user", "circle", "invited_by"]
 
 
-admin.site.register(Membership)
-admin.site.register(Invitation)
+@admin.register(Invitation)
+class InvitationAdmin(admin.ModelAdmin):
+    list_display = ["code", "circle", "issued_by", "used", "used_at"]
+    list_select_related = ["circle", "issued_by"]
+    list_filter = ["used"]
+    search_fields = ["code", "circle__slug_name"]
+    autocomplete_fields = ["circle", "issued_by", "used_by"]

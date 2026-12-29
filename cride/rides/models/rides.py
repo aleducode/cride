@@ -1,20 +1,32 @@
-"""Rides models."""
+"""Ride model."""
 
-# Django
+from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
-# Utilities
 from cride.utils.models import CRideModel
 
 
 class Ride(CRideModel):
-    """Ride model."""
+    """Trip offered by a member inside a circle."""
 
-    offered_by = models.ForeignKey('users.User', on_delete=models.SET_NULL, null=True)
-    offered_in = models.ForeignKey('circles.Circle', on_delete=models.SET_NULL, null=True)
+    offered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+    )
+    offered_in = models.ForeignKey(
+        "circles.Circle",
+        on_delete=models.SET_NULL,
+        null=True,
+    )
+    passengers = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        related_name="passengers",
+        blank=True,
+    )
 
-    passengers = models.ManyToManyField('users.User', related_name='passengers')
-
+    # Seats still free: joining a ride takes one.
     available_seats = models.PositiveSmallIntegerField(default=1)
     comments = models.TextField(blank=True)
 
@@ -23,20 +35,27 @@ class Ride(CRideModel):
     arrival_location = models.CharField(max_length=255)
     arrival_date = models.DateTimeField()
 
-    rating = models.FloatField(null=True)
-
+    rating = models.FloatField(null=True, blank=True)
     is_active = models.BooleanField(
-        'active status',
+        "active status",
         default=True,
-        help_text='Used for disabling the ride or marking it as finished.'
+        help_text="Used for disabling the ride or marking it as finished.",
     )
 
+    class Meta(CRideModel.Meta):
+        indexes = [
+            models.Index(
+                fields=["offered_in", "departure_date"],
+                name="rides_ride_circle_date_idx",
+            ),
+            models.Index(
+                fields=["arrival_date"],
+                condition=models.Q(is_active=True),
+                name="rides_ride_active_arrival_idx",
+            ),
+        ]
+
     def __str__(self):
-        """Return ride details."""
-        return '{_from} to {to} | {day} {i_time} - {f_time}'.format(
-            _from=self.departure_location,
-            to=self.arrival_location,
-            day=self.departure_date.strftime('%a %d, %b'),
-            i_time=self.departure_date.strftime('%I:%M %p'),
-            f_time=self.arrival_date.strftime('%I:%M %p'),
-        )
+        departure = timezone.localtime(self.departure_date)
+        route = f"{self.departure_location} to {self.arrival_location}"
+        return f"{route} | {departure:%Y-%m-%d %H:%M}"

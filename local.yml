@@ -1,8 +1,8 @@
-version: '3'
+name: cride_local
 
 volumes:
-  local_postgres_data: {}
-  local_postgres_data_backups: {}
+  postgres_data: {}
+  postgres_backups: {}
 
 services:
   django: &django
@@ -12,52 +12,49 @@ services:
     image: cride_local_django
     depends_on:
       - postgres
+      - redis
+      - mailpit
     volumes:
       - .:/app
     env_file:
       - ./.envs/.local/.django
       - ./.envs/.local/.postgres
     ports:
-      - "8000:8000"
+      - '127.0.0.1:${DJANGO_PORT:-8000}:8000'
     command: /start
 
   postgres:
     build:
       context: .
       dockerfile: ./compose/production/postgres/Dockerfile
-    image: cride_production_postgres
+    image: cride_postgres
     volumes:
-      - local_postgres_data:/var/lib/postgresql/data
-      - local_postgres_data_backups:/backups
+      # Postgres 18 images keep the cluster under /var/lib/postgresql/<major>.
+      - postgres_data:/var/lib/postgresql
+      - postgres_backups:/backups
     env_file:
       - ./.envs/.local/.postgres
 
   redis:
-    image: redis:3.2
+    image: redis:8.8-alpine
+
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports:
+      - '127.0.0.1:${MAILPIT_PORT:-8025}:8025'
 
   celeryworker:
     <<: *django
-    image: cride_local_celeryworker
-    depends_on:
-      - redis
-      - postgres
-
     ports: []
     command: /start-celeryworker
 
   celerybeat:
     <<: *django
-    image: cride_local_celerybeat
-    depends_on:
-      - redis
-      - postgres
-
     ports: []
     command: /start-celerybeat
 
   flower:
     <<: *django
-    image: cride_local_flower
     ports:
-      - "5555:5555"
+      - '127.0.0.1:${FLOWER_PORT:-5555}:5555'
     command: /start-flower

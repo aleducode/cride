@@ -1,112 +1,89 @@
-"""Circle Membership Views"""
+"""Memberships endpoints."""
 
-# Django Rest Framework
-from rest_framework import mixins, viewsets, status
-from rest_framework.generics import get_object_or_404
+from drf_spectacular.utils import extend_schema
+from rest_framework import mixins
+from rest_framework import status
+from rest_framework import viewsets
 from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-# Model
-from cride.circles.models import Circle, Membership, Invitation
+from cride.circles import selectors
+from cride.circles import services
+from cride.circles.models import Membership
+from cride.circles.permissions import IsActiveCircleMember
+from cride.circles.permissions import IsSelfMember
+from cride.circles.permissions import IsSelfOrCircleAdminOrReadOnly
+from cride.circles.serializers import JoinCircleSerializer
+from cride.circles.serializers import MemberInvitationsSerializer
+from cride.circles.serializers import MembershipSerializer
+from cride.circles.views.mixins import CircleScopedMixin
+from cride.circles.views.mixins import circle_scoped_schema
 
-# Serializer
-from cride.circles.serializers import MembershipModelSerializer, AddMemberSerializer
 
-# Permissions
-from rest_framework.permissions import IsAuthenticated
-from cride.circles.permissions.memberships import IsActiveCircleMember, IsSelfMember
+@circle_scoped_schema
+class MembershipViewSet(
+    CircleScopedMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Members of a circle."""
 
-
-class MembershipViewSet(mixins.ListModelMixin,
-                        mixins.CreateModelMixin,
-                        mixins.RetrieveModelMixin,
-                        mixins.DestroyModelMixin,
-                        viewsets.GenericViewSet):
-    """Circle membership view set"""
-
-    serializer_class = MembershipModelSerializer
-
-    def dispatch(self, request, *args, **kwargs):
-        """Verify that the circle exist"""
-        slug_name = kwargs['slug_name']
-        self.circle = get_object_or_404(Circle, slug_name=slug_name)
-        return super(MembershipViewSet, self).dispatch(request, *args, **kwargs)
-
-    def get_permissions(self):
-        """Asign permissions for each action"""
-        permissions = [IsAuthenticated]
-        if self.action != 'create':
-            permissions.append(IsActiveCircleMember)
-        if self.action == 'invitations':
-            permissions.append(IsSelfMember)
-        return [p() for p in permissions]
+    queryset = Membership.objects.none()  # Only tells the schema which model this is.
+    serializer_class = MembershipSerializer
+    permission_classes = [
+        IsAuthenticated,
+        IsActiveCircleMember,
+        IsSelfOrCircleAdminOrReadOnly,
+    ]
+    lookup_field = "user__username"
+    lookup_url_kwarg = "username"
 
     def get_queryset(self):
-        """Return membership"""
-        return Membership.objects.filter(
-            circle=self.circle,
-            is_active=True
-        )
+        if getattr(self, "swagger_fake_view", False):
+            return super().get_queryset()
+        return selectors.memberships_active(circle=self.circle)
 
-    def get_object(self):
-        """Return the circle member by using the username"""
-        return get_object_or_404(
-            Membership,
-            user__username=self.kwargs['pk'],
+    def get_permissions(self):
+        """Whoever redeems an invitation is not a member yet."""
+        if self.action == "create":
+            return [IsAuthenticated()]
+        return super().get_permissions()
+
+    @extend_schema(request=JoinCircleSerializer, responses={201: MembershipSerializer})
+    def create(self, request, *args, **kwargs):
+        serializer = JoinCircleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        membership = services.circle_join(
             circle=self.circle,
-            is_active=True
+            user=request.user,
+            **serializer.validated_data,
+        )
+        return Response(
+            self.get_serializer(membership).data,
+            status=status.HTTP_201_CREATED,
         )
 
     def perform_destroy(self, instance):
-        """Deactivate membership"""
-        instance.is_active = False
-        instance.save()
+        services.membership_deactivate(membership=instance)
 
-    @action(detail=True, methods=['get'])
+    @extend_schema(responses=MemberInvitationsSerializer)
+    @action(
+        detail=True,
+        methods=["get"],
+        permission_classes=[IsAuthenticated, IsActiveCircleMember, IsSelfMember],
+    )
     def invitations(self, request, *args, **kwargs):
-        """Retrieve a member's inivitations
-
-        Will return a list containing all the memebers that
-        have used its invitations and another list containing
-        the invitations that haven't used yet"""
-        member = self.get_object()
-        invited_members = Membership.objects.filter(
-            circle=self.circle,
-            invited_by=request.user,
-            is_active=True
-        )
-        unused_invitations = Invitation.objects.filter(
-            circle=self.circle,
-            issued_by=request.user,
-            used=False
-        ).values_list('code')
-        #  number of invitations available to create
-        diff = member.remaining_invitations - len(unused_invitations)
-        invitations = [x[0] for x in unused_invitations]
-        for i in range(0, diff):
-            invitations.append(
-            Invitation.objects.create(
-                issued_by=request.user,
-                circle=self.circle
-            ).code
-            )
-
+        """People this member invited and the codes it can still share."""
+        membership = self.get_object()
         data = {
-            'used_invitations': MembershipModelSerializer(invited_members, many=True).data,
-            'invitations': invitations
+            "used_invitations": self.get_queryset().filter(invited_by=membership.user),
+            "invitations": services.invitations_ensure(membership=membership),
         }
-        return Response(data)
-
-    def create(self, request, *args, **kwargs):
-        """Handle member creation from invitation code."""
-        serializer = AddMemberSerializer(
-            data=request.data,
-            context={'circle': self.circle, 'request': request}
+        serializer = MemberInvitationsSerializer(
+            data,
+            context=self.get_serializer_context(),
         )
-        serializer.is_valid(raise_exception=True)
-        member = serializer.save()
-
-        data = self.get_serializer(member).data
-        return Response(data, status=status.HTTP_201_CREATED)
-
-
+        return Response(serializer.data)

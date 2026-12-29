@@ -1,19 +1,29 @@
-"""Rides Permissions."""
+"""Ride permissions."""
 
-# Django Rest Framework
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.permissions import BasePermission
 
 
 class IsRideOwner(BasePermission):
-    """Verify requesting user is the ride creator."""
+    """Allow access only to the driver."""
 
     def has_object_permission(self, request, view, obj):
-        """Verify requesting user is the ride creator."""
-        return request.user == obj.offered_by
+        return obj.offered_by_id == request.user.pk
+
+
+class IsRideOwnerOrReadOnly(IsRideOwner):
+    """Any member can read a ride, only its driver can change it."""
+
+    def has_object_permission(self, request, view, obj):
+        return request.method in SAFE_METHODS or super().has_object_permission(
+            request,
+            view,
+            obj,
+        )
 
 
 class IsNotRideOwner(BasePermission):
-    """Verify requesting user isn't the ride creator."""
+    """Drivers cannot be passengers of their own ride."""
+
     def has_object_permission(self, request, view, obj):
-        """Verify requesting user is not the ride creator"""
-        return not request.user == obj.offered_by
+        return obj.offered_by_id != request.user.pk
