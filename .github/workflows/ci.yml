@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+    branches: ['master']
+  push:
+    branches: ['master']
+
+concurrency:
+  group: ${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: '.python-version'
+      - uses: pre-commit/action@v3.0.1
+
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build the stack
+        run: docker compose -f local.yml build django postgres
+      - name: Check DB migrations
+        run: docker compose -f local.yml run --rm django python manage.py makemigrations --check
+      - name: Validate the OpenAPI schema
+        run: docker compose -f local.yml run --rm django python manage.py spectacular --validate --fail-on-warn --file /dev/null
+      - name: Run tests
+        run: docker compose -f local.yml run --rm django pytest
+      - name: Tear down the stack
+        if: always()
+        run: docker compose -f local.yml down

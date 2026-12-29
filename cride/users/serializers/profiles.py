@@ -1,31 +1,12 @@
-"""Profiles Serializers."""
+"""Profile serializers."""
 
-# Django Rest Framework
 from rest_framework import serializers
 
-# Model
-from cride.users.models import User, Profile
-
-# Utilities
-from datetime import timedelta
-import jwt
+from cride.users.models import Profile
 
 
-class ProfileModelSerializer(serializers.ModelSerializer):
-    """profile model serializer"""
-
+class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = Profile
-        fields = (
-            'picture',
-            'biography',
-            'rides_taken',
-            'rides_offered',
-            'reputation',
-        )
-        read_only_fields = (
-            'rides_taken',
-            'rides_offered',
-            'reputation',
-        )
-
+        fields = ["picture", "biography", "rides_taken", "rides_offered", "reputation"]
+        read_only_fields = ["rides_taken", "rides_offered", "reputation"]

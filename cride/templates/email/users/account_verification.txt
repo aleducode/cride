@@ -1,0 +1,5 @@
+¡Hola, @{{ user.username }}!
+
+Para empezar a usar Comparte Ride, verifica tu cuenta con este código. Vence en 3 días.
+
+{{ token }}

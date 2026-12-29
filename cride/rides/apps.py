@@ -1,10 +1,8 @@
-"""Rides app."""
-
 from django.apps import AppConfig
 
 
 class RidesAppConfig(AppConfig):
-    """Rides app config."""
-
-    name = 'cride.rides'
-    verbose_name = 'Rides'
+    name = "cride.rides"
+    verbose_name = "Rides"
+    # These tables predate BigAutoField; new apps should not set this.
+    default_auto_field = "django.db.models.AutoField"

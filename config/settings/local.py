@@ -1,38 +1,30 @@
 """Development settings."""
 
-from .base import *  # NOQA
+from .base import *
+from .base import MIDDLEWARE
 from .base import env
 
-# Base
 DEBUG = True
+SECRET_KEY = env(
+    "DJANGO_SECRET_KEY",
+    default="insecure-local-development-key-not-for-production",
+)
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0", "django"]  # noqa: S104
 
-# Security
-SECRET_KEY = env('DJANGO_SECRET_KEY', default='PB3aGvTmCkzaLGRAxDc3aMayKTPTDd5usT8gw4pCmKOk5AlJjh12pTrnNgQyOHCH')
-ALLOWED_HOSTS = [
-    "localhost",
-    "0.0.0.0",
-    "127.0.0.1",
-]
-
-# Cache
-CACHES = {
-    'default': {
-        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
-        'LOCATION': ''
-    }
+# Mailpit catches every email: http://localhost:8025
+MAILERS = {
+    "default": {
+        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "OPTIONS": {"host": env("EMAIL_HOST"), "port": env.int("EMAIL_PORT")},
+    },
 }
 
-# Templates
-TEMPLATES[0]['OPTIONS']['debug'] = DEBUG  # NOQA
-
-# Email
-EMAIL_BACKEND = env('DJANGO_EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
-EMAIL_HOST = 'localhost'
-EMAIL_PORT = 1025
-
-# django-extensions
-INSTALLED_APPS += ['django_extensions']  # noqa F405
-
-# Celery
-# CELERY_TASK_ALWAYS_EAGER = True
-# CELERY_TASK_EAGER_PROPAGATES = True
+# Silk records the SQL of each request: http://localhost:8000/silk/ (staff only)
+INSTALLED_APPS += ["silk", "django_extensions"]
+MIDDLEWARE = ["silk.middleware.SilkyMiddleware", *MIDDLEWARE]
+SILKY_AUTHENTICATION = True
+SILKY_AUTHORISATION = True
+SILKY_MAX_RECORDED_REQUESTS = 10_000
+# Request bodies hold passwords and tokens, so Silk keeps none of them.
+SILKY_MAX_REQUEST_BODY_SIZE = 0
+SILKY_MAX_RESPONSE_BODY_SIZE = 0
