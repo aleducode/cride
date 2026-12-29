@@ -48,4 +48,8 @@ ANYMAIL = {
 }
 
 # Errors
-sentry_sdk.init(dsn=env("SENTRY_DSN"), send_default_pii=False)
+sentry_sdk.init(
+    dsn=env("SENTRY_DSN"),
+    # Request bodies and user data can hold passwords and personal information.
+    data_collection={"user_info": False, "http_bodies": []},
+)
