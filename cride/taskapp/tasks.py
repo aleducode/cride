@@ -19,16 +19,16 @@ import jwt
 
 
 def gen_verification_token(user):
-        """Create JWT token that the user can use to verify its account."""
-        expiration_date = timezone.now() + timedelta(days=3)
-        payload = {
-            'user': user.username,
-            # UTC format
-            'exp': int(expiration_date.timestamp()),
-            'type': 'email_confirmation'
-        }
-        token = jwt.encode(payload, settings.SECRET_KEY, algorithm='HS256')
-        return token.decode()
+    """Create JWT token that the user can use to verify its account."""
+    expiration_date = timezone.now() + timedelta(days=3)
+    payload = {
+        'user': user.username,
+        # UTC format
+        'exp': int(expiration_date.timestamp()),
+        'type': 'email_confirmation'
+    }
+    token = jwt.encode(payload, settings.SECRET_KEY, algorithm='HS256')
+    return token.decode()
 
 
 @task(name='send_confirmation_email', max_retries=3)

@@ -19,8 +19,6 @@ class User(CRideModel, AbstractUser):
         error_messages={
             'unique': 'A user with that email already exist',
         }
-
-
     )
     phone_regex = RegexValidator(
         regex='\+?1?\d{9,15}$',
